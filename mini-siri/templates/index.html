@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Siri — Voice Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #16161f;
+    --border: #1e1e2e;
+    --accent: #7c6aff;
+    --accent2: #ff6ab0;
+    --accent3: #6affda;
+    --text: #e8e8f0;
+    --muted: #5a5a70;
+    --glow: rgba(124, 106, 255, 0.35);
+    --glow2: rgba(255, 106, 176, 0.2);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  /* Animated background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 20% 20%, rgba(124,106,255,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 50% at 80% 80%, rgba(255,106,176,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 60% at 60% 10%, rgba(106,255,218,0.04) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 780px;
+    padding: 40px 24px 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  /* ── Header ── */
+  header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-ring {
+    width: 90px;
+    height: 90px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background: var(--surface);
+  }
+
+  .logo-ring::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    background: conic-gradient(var(--accent), var(--accent2), var(--accent3), var(--accent));
+    z-index: -1;
+    animation: spin 4s linear infinite;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  .logo-ring.active::before { opacity: 1; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .logo-icon {
+    font-size: 36px;
+    filter: drop-shadow(0 0 12px var(--accent));
+  }
+
+  h1 {
+    font-size: 2.4rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, var(--text) 30%, var(--accent) 70%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  /* ── Status bar ── */
+  .status-bar {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    letter-spacing: 0.08em;
+  }
+
+  .badge-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+
+  .badge.on .badge-dot { background: var(--accent3); box-shadow: 0 0 8px var(--accent3); }
+  .badge.off .badge-dot { background: #ff4f4f; }
+
+  /* ── Waveform orb ── */
+  .orb-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .orb {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, var(--surface2), var(--bg));
+    border: 1.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+
+  .orb:hover { transform: scale(1.04); }
+  .orb:active { transform: scale(0.97); }
+
+  .orb::after {
+    content: '';
+    position: absolute;
+    inset: -20px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--glow) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.4s;
+    pointer-events: none;
+  }
+
+  .orb.listening::after { opacity: 1; }
+  .orb.speaking::after {
+    opacity: 1;
+    background: radial-gradient(circle, var(--glow2) 0%, transparent 70%);
+  }
+
+  /* Bars inside orb */
+  .bars {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 50px;
+  }
+
+  .bar {
+    width: 5px;
+    border-radius: 3px;
+    background: var(--accent);
+    height: 8px;
+    transition: height 0.15s ease;
+    animation: idle 2s ease-in-out infinite;
+  }
+
+  .bar:nth-child(1) { animation-delay: 0s; }
+  .bar:nth-child(2) { animation-delay: 0.15s; background: var(--accent2); }
+  .bar:nth-child(3) { animation-delay: 0.3s; }
+  .bar:nth-child(4) { animation-delay: 0.45s; background: var(--accent3); }
+  .bar:nth-child(5) { animation-delay: 0.6s; }
+  .bar:nth-child(6) { animation-delay: 0.75s; background: var(--accent2); }
+  .bar:nth-child(7) { animation-delay: 0.9s; }
+
+  @keyframes idle {
+    0%, 100% { height: 8px; opacity: 0.4; }
+    50% { height: 20px; opacity: 0.7; }
+  }
+
+  .orb.listening .bar {
+    animation: listen-pulse 0.5s ease-in-out infinite alternate;
+  }
+
+  .orb.listening .bar:nth-child(1) { animation-delay: 0s; }
+  .orb.listening .bar:nth-child(2) { animation-delay: 0.07s; }
+  .orb.listening .bar:nth-child(3) { animation-delay: 0.14s; }
+  .orb.listening .bar:nth-child(4) { animation-delay: 0.21s; }
+  .orb.listening .bar:nth-child(5) { animation-delay: 0.28s; }
+  .orb.listening .bar:nth-child(6) { animation-delay: 0.35s; }
+  .orb.listening .bar:nth-child(7) { animation-delay: 0.42s; }
+
+  @keyframes listen-pulse {
+    from { height: 6px; }
+    to { height: 46px; }
+  }
+
+  .orb-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition: color 0.3s;
+  }
+
+  .orb.listening ~ .orb-label { color: var(--accent); }
+  .orb.speaking ~ .orb-label { color: var(--accent2); }
+
+  /* ── Input row ── */
+  .input-row {
+    width: 100%;
+    display: flex;
+    gap: 10px;
+    position: relative;
+  }
+
+  .cmd-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.9rem;
+    padding: 14px 18px;
+    border-radius: 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    caret-color: var(--accent);
+  }
+
+  .cmd-input::placeholder { color: var(--muted); }
+
+  .cmd-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124,106,255,0.12);
+  }
+
+  .btn {
+    padding: 14px 22px;
+    border-radius: 14px;
+    border: none;
+    cursor: pointer;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    transition: transform 0.15s, box-shadow 0.2s, opacity 0.2s;
+  }
+
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+
+  .btn-send {
+    background: linear-gradient(135deg, var(--accent), #9b6aff);
+    color: white;
+    box-shadow: 0 4px 20px rgba(124,106,255,0.3);
+  }
+
+  .btn-send:hover { box-shadow: 0 6px 28px rgba(124,106,255,0.5); }
+
+  .btn-mic {
+    background: var(--surface2);
+    border: 1.5px solid var(--border);
+    color: var(--text);
+    min-width: 52px;
+  }
+
+  .btn-mic.active {
+    background: linear-gradient(135deg, var(--accent2), #ff3e8a);
+    border-color: transparent;
+    color: white;
+    box-shadow: 0 4px 20px rgba(255,106,176,0.4);
+  }
+
+  /* ── Conversation ── */
+  .chat-box {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 420px;
+    overflow-y: auto;
+    padding-right: 4px;
+    scroll-behavior: smooth;
+  }
+
+  .chat-box::-webkit-scrollbar { width: 4px; }
+  .chat-box::-webkit-scrollbar-track { background: transparent; }
+  .chat-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .msg {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    animation: slideUp 0.3s ease;
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    padding: 0 16px;
+  }
+
+  .msg.user .msg-label { text-align: right; color: var(--accent); }
+  .msg.siri .msg-label { color: var(--accent2); }
+
+  .bubble {
+    padding: 13px 18px;
+    border-radius: 18px;
+    font-size: 0.92rem;
+    line-height: 1.6;
+    max-width: 88%;
+    border: 1px solid var(--border);
+  }
+
+  .msg.user {
+    align-items: flex-end;
+  }
+
+  .msg.user .bubble {
+    background: linear-gradient(135deg, rgba(124,106,255,0.15), rgba(124,106,255,0.08));
+    border-color: rgba(124,106,255,0.25);
+    border-radius: 18px 18px 4px 18px;
+  }
+
+  .msg.siri .bubble {
+    background: var(--surface);
+    border-radius: 18px 18px 18px 4px;
+    position: relative;
+  }
+
+  /* ── Quick commands ── */
+  .quick-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    align-self: flex-start;
+  }
+
+  .quick-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .quick-btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    padding: 8px 14px;
+    border-radius: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.06em;
+  }
+
+  .quick-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(124,106,255,0.08);
+    transform: translateY(-1px);
+  }
+
+  /* ── Loading ── */
+  .typing-indicator {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 13px 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px 18px 18px 4px;
+    width: fit-content;
+  }
+
+  .typing-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: bounce 1.2s ease-in-out infinite;
+  }
+
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; background: var(--accent2); }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; background: var(--accent3); }
+
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-8px); opacity: 1; }
+  }
+
+  /* ── Divider ── */
+  .divider {
+    width: 100%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border), transparent);
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-ring" id="logoRing">
+      <span class="logo-icon">🎙️</span>
+    </div>
+    <h1>Mini Siri</h1>
+    <p class="tagline">Your Personal Voice Assistant</p>
+  </header>
+
+  <!-- Status badges -->
+  <div class="status-bar" id="statusBar">
+    <div class="badge" id="badgeTTS">
+      <div class="badge-dot"></div>
+      TTS Loading...
+    </div>
+    <div class="badge" id="badgeSTT">
+      <div class="badge-dot"></div>
+      STT Loading...
+    </div>
+    <div class="badge" id="badgeOS">
+      <div class="badge-dot on"></div>
+      OS: —
+    </div>
+  </div>
+
+  <!-- Orb -->
+  <div class="orb-wrapper">
+    <div class="orb" id="orb" onclick="startVoiceInput()" title="Click to speak">
+      <div class="bars">
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+        <div class="bar"></div>
+      </div>
+    </div>
+    <span class="orb-label" id="orbLabel">Click orb or type below</span>
+  </div>
+
+  <!-- Input -->
+  <div class="input-row">
+    <input class="cmd-input" id="cmdInput" type="text"
+           placeholder="Type a command... (e.g. what time is it?)"
+           autocomplete="off"
+           onkeydown="if(event.key==='Enter') sendCommand()">
+    <button class="btn btn-mic" id="micBtn" onclick="startVoiceInput()" title="Voice input">🎤</button>
+    <button class="btn btn-send" onclick="sendCommand()">Send ↗</button>
+  </div>
+
+  <!-- Quick commands -->
+  <div class="quick-label">Quick Commands</div>
+  <div class="quick-grid">
+    <button class="quick-btn" onclick="fireCmd('what time is it')">🕐 Time</button>
+    <button class="quick-btn" onclick="fireCmd('what is today\'s date')">📅 Date</button>
+    <button class="quick-btn" onclick="fireCmd('battery status')">🔋 Battery</button>
+    <button class="quick-btn" onclick="fireCmd('cpu usage')">💻 CPU</button>
+    <button class="quick-btn" onclick="fireCmd('ram usage')">🧠 RAM</button>
+    <button class="quick-btn" onclick="fireCmd('tell me a joke')">😄 Joke</button>
+    <button class="quick-btn" onclick="fireCmd('open notepad')">📝 Notepad</button>
+    <button class="quick-btn" onclick="fireCmd('open calculator')">🧮 Calculator</button>
+    <button class="quick-btn" onclick="fireCmd('open browser')">🌐 Browser</button>
+    <button class="quick-btn" onclick="fireCmd('search for Python tutorials')">🔍 Search</button>
+    <button class="quick-btn" onclick="fireCmd('play lo-fi music')">🎵 YouTube</button>
+    <button class="quick-btn" onclick="fireCmd('what is artificial intelligence')">📖 Wiki</button>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Chat -->
+  <div class="chat-box" id="chatBox">
+    <div class="msg siri">
+      <div class="msg-label">Mini Siri</div>
+      <div class="bubble">👋 Hey! I'm Mini Siri — your personal voice assistant. Click the orb to speak, or type a command below. Try asking for the time, a joke, or say "open notepad"!</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let isListening = false;
+  let recognition = null;
+  const STT_BROWSER = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
+  const synth = window.speechSynthesis;
+
+  // ── Fetch status on load ───────────────────────────────────────────────────
+  fetch('/status').then(r => r.json()).then(data => {
+    const tts = document.getElementById('badgeTTS');
+    const stt = document.getElementById('badgeSTT');
+    const osb = document.getElementById('badgeOS');
+
+    tts.innerHTML = `<div class="badge-dot ${data.tts ? 'on' : 'off'}"></div>TTS ${data.tts ? 'Active' : 'Offline'}`;
+    tts.className = `badge ${data.tts ? 'on' : 'off'}`;
+
+    const sttOn = data.stt || STT_BROWSER;
+    stt.innerHTML = `<div class="badge-dot ${sttOn ? 'on' : 'off'}"></div>STT ${sttOn ? 'Active' : 'Offline'}`;
+    stt.className = `badge ${sttOn ? 'on' : 'off'}`;
+
+    osb.innerHTML = `<div class="badge-dot on"></div>${data.os}`;
+  }).catch(() => {});
+
+  // ── Voice input (browser Web Speech API) ───────────────────────────────────
+  function startVoiceInput() {
+    if (!STT_BROWSER) {
+      addMsg('siri', '⚠️ Browser speech recognition not available. Type your command instead.');
+      return;
+    }
+
+    if (isListening) return;
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    setListening(true);
+
+    recognition.onresult = (e) => {
+      const transcript = e.results[0][0].transcript;
+      document.getElementById('cmdInput').value = transcript;
+      setListening(false);
+      sendCommand();
+    };
+
+    recognition.onerror = () => setListening(false);
+    recognition.onend = () => setListening(false);
+    recognition.start();
+  }
+
+  function setListening(val) {
+    isListening = val;
+    const orb = document.getElementById('orb');
+    const label = document.getElementById('orbLabel');
+    const micBtn = document.getElementById('micBtn');
+    const ring = document.getElementById('logoRing');
+
+    orb.className = val ? 'orb listening' : 'orb';
+    micBtn.className = val ? 'btn btn-mic active' : 'btn btn-mic';
+    ring.className = val ? 'logo-ring active' : 'logo-ring';
+    label.textContent = val ? '🔴 Listening...' : 'Click orb or type below';
+  }
+
+  // ── Send command ───────────────────────────────────────────────────────────
+  async function sendCommand() {
+    const input = document.getElementById('cmdInput');
+    const command = input.value.trim();
+    if (!command) return;
+
+    addMsg('user', command);
+    input.value = '';
+
+    // Show typing
+    const typingId = showTyping();
+
+    try {
+      const res = await fetch('/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command })
+      });
+      const data = await res.json();
+      removeTyping(typingId);
+      addMsg('siri', data.response);
+      speakBrowser(data.response);
+
+      if (data.action === 'exit') {
+        setTimeout(() => addMsg('siri', '(Session ended. Refresh to restart.)'), 1000);
+      }
+    } catch (e) {
+      removeTyping(typingId);
+      addMsg('siri', '⚠️ Could not reach the server. Make sure app.py is running.');
+    }
+  }
+
+  function fireCmd(cmd) {
+    document.getElementById('cmdInput').value = cmd;
+    sendCommand();
+  }
+
+  // ── Chat rendering ─────────────────────────────────────────────────────────
+  function addMsg(role, text) {
+    const box = document.getElementById('chatBox');
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+    div.innerHTML = `
+      <div class="msg-label">${role === 'user' ? 'You' : 'Mini Siri'}</div>
+      <div class="bubble">${escHtml(text)}</div>
+    `;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function showTyping() {
+    const box = document.getElementById('chatBox');
+    const id = 'typing-' + Date.now();
+    const div = document.createElement('div');
+    div.id = id;
+    div.className = 'msg siri';
+    div.innerHTML = `
+      <div class="msg-label">Mini Siri</div>
+      <div class="typing-indicator">
+        <div class="typing-dot"></div>
+        <div class="typing-dot"></div>
+        <div class="typing-dot"></div>
+      </div>
+    `;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+    return id;
+  }
+
+  function removeTyping(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  }
+
+  // ── Browser TTS fallback ───────────────────────────────────────────────────
+  function speakBrowser(text) {
+    if (!synth) return;
+    synth.cancel();
+    const utt = new SpeechSynthesisUtterance(text);
+    utt.rate = 1.05;
+    utt.pitch = 1;
+    const voices = synth.getVoices();
+    const preferred = voices.find(v =>
+      v.name.includes('Female') || v.name.includes('Samantha') ||
+      v.name.includes('Google UK English Female') || v.name.includes('Zira')
+    );
+    if (preferred) utt.voice = preferred;
+
+    const orb = document.getElementById('orb');
+    const label = document.getElementById('orbLabel');
+    utt.onstart = () => {
+      orb.className = 'orb speaking';
+      label.textContent = '🔊 Speaking...';
+    };
+    utt.onend = () => {
+      orb.className = 'orb';
+      label.textContent = 'Click orb or type below';
+    };
+    synth.speak(utt);
+  }
+
+  function escHtml(t) {
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // Load voices
+  window.speechSynthesis && window.speechSynthesis.getVoices();
+</script>
+</body>
+</html>
